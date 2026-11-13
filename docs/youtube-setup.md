@@ -189,13 +189,14 @@ token 過期會自動用 refresh token 更新，不用再登入。
 
 ### 上傳的影片可能被強制鎖成 private
 
-YouTube 對**未通過 API 稽核**的專案有這個限制：不管 `meta.yaml` 裡的 `privacy`
-設什麼，上傳後影片都會是 private。
+YouTube 的政策是：**未通過 API 稽核**的專案，不管 `meta.yaml` 裡的 `privacy`
+設什麼，上傳後影片都可能被限制成 private。要解除得申請 YouTube API Services
+稽核（要填表、說明用途、等審核）。
 
-要解除得申請 YouTube API Services 稽核（要填表、說明用途、等審核）。
-
-**實務上的繞法**：上傳後到 [YouTube Studio](https://studio.youtube.com/) 手動改
-公開狀態 —— 那是可以改的。一年傳幾支的話，不值得為此去申請稽核。
+**實測（2026-11）**：用 `privacy: private` 上傳，再到
+[YouTube Studio](https://studio.youtube.com/) 手動改成公開，可以改，沒有被鎖。
+所以流程維持「先 private 上傳 → 在 Studio 看過再公開」就好，一年傳幾支的話不值得
+為此去申請稽核。直接用 API 設 `public` 會不會被擋，還沒試過。
 
 ### 每日配額
 
@@ -220,7 +221,7 @@ YouTube 對**未通過 API 稽核**的專案有這個限制：不管 `meta.yaml`
 | `缺少 YouTube 上傳所需的套件` | 沒跑 `uv sync --extra upload` |
 | `run_local_server` 卡住或失敗 | 步驟 5 的應用程式類型選錯，必須是**電腦版應用程式** |
 | 「發布應用程式」按鈕是灰的 | 正常現象，不用解，見步驟 4 |
-| 上傳成功但影片是 private | 見上方「已知限制」，到 Studio 手動改 |
+| 設了 `public` 但上傳後是 private | 見上方「已知限制」，到 Studio 手動改 |
 | HTTP 403 `quotaExceeded` | 當天配額用完，隔天再試 |
 
 想從頭來過：

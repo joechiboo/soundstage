@@ -46,8 +46,9 @@ Python 收到的是真正的換行。做字串比對時錨點請避開含跳脫�
 - resumable upload 遇到 5xx / 斷線的退避重試（難以自然觸發）
 - 上傳後套用 `meta.thumbnail` 縮圖（meta.yaml 目前沒設 thumbnail，沒走到）
 - 配額用盡的 403 `quotaExceeded` 處理
-- **影片能不能真的改成 public**——未通過 API 稽核的專案可能被鎖在 private。
-  第一支本來就設 private，所以還沒驗到；要在 Studio 手動改成 unlisted 試試看
+- ~~**影片能不能真的改成 public**——未通過 API 稽核的專案可能被鎖在 private~~ ✅
+  2026-11-13 以 private 上傳兩支（約 40 秒／80～130 MB），到 Studio 手動改成公開，
+  沒有被鎖。9/14 那支後來也改成公開。API 直接設 `privacy: public` 還沒試過
 
 ⚠️ 回查驗證做不到：我們只申請 `youtube.upload` 範圍，沒有讀取權，
 `videos.list` 會回 403 `insufficientPermissions`。這是對的（最小權限），
