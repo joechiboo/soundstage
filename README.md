@@ -122,7 +122,23 @@ uv run soundstage upload out.mp4 --meta meta.yaml --privacy public
 - `meta.thumbnail` 有設定時會在上傳後套用縮圖；縮圖失敗不影響影片，
   訊息會附上影片網址提醒不需要重傳
 - `publish` 會**先驗證 metadata 再 render**，避免花時間編碼完才發現設定檔有問題
-- 只申請 `youtube.upload` 範圍，沒有讀取或修改既有影片的權限
+- `upload` / `publish` 只申請 `youtube.upload` 範圍，沒有讀取或修改既有影片的權限
+
+### 替影片加字幕軌
+
+```bash
+# 資料夾裡每個字幕檔傳成一條字幕軌，語言代碼取自檔名（ja.srt、zh-TW.srt…）
+uv run soundstage captions https://youtu.be/XXXXXXXXXXX subtitles/
+
+# 也可以只傳指定的檔案；影片可以給網址或 11 碼的 ID
+uv run soundstage captions XXXXXXXXXXX subtitles/ja.srt subtitles/ko.srt
+```
+
+- 支援 `.srt` / `.vtt` / `.sbv`；同一語言出現兩個檔會在本機就擋下來
+- 字幕需要較大的 `youtube.force-ssl` 範圍（可管理頻道上的影片與字幕）。只有這個指令會
+  要求它；token 範圍不夠時會自動重新授權，也可以先跑 `soundstage auth --captions`
+- 每條字幕軌耗 **400 點**配額；中途失敗時錯誤訊息會列出已經傳完的語言
+- 實測（2026-12）：private 影片可以直接加字幕軌，七種語言一次傳完
 
 授權相關指令：
 
@@ -131,6 +147,7 @@ uv run soundstage auth              # 開瀏覽器完成授權
 uv run soundstage auth --status     # 查看憑證與 token 狀態
 uv run soundstage auth --reset      # 清除 token，下次重新授權
 uv run soundstage auth --no-browser # 遠端主機：改在終端機顯示授權網址
+uv run soundstage auth --captions   # 一併授權字幕上傳
 ```
 
 **配額**：YouTube Data API 每日預設 10,000 點，上傳一支影片約耗 **1,600 點**，

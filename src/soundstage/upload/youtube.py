@@ -142,3 +142,43 @@ def set_thumbnail(credentials: Any, video_id: str, thumbnail_path: Path) -> None
         ).execute()
     except HttpError as exc:
         raise UploadError(describe_http_error(exc)) from exc
+
+
+def build_caption_body(video_id: str, language: str, name: str = "") -> dict[str, Any]:
+    """組出 captions().insert 的 request body。
+
+    name 是字幕軌的顯示名稱；留空時 YouTube 只顯示語言名稱，同一語言只有一條時這樣最乾淨。
+    """
+    return {
+        "snippet": {
+            "videoId": video_id,
+            "language": language,
+            "name": name,
+            "isDraft": False,
+        }
+    }
+
+
+def insert_caption(
+    credentials: Any, video_id: str, language: str, caption_path: Path, name: str = ""
+) -> str:
+    """替影片新增一條字幕軌，回傳字幕軌 ID。一次耗 400 點配額。"""
+    build, HttpError, MediaFileUpload = _import_google()
+
+    youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+    try:
+        response = (
+            youtube.captions()
+            .insert(
+                part="snippet",
+                body=build_caption_body(video_id, language, name),
+                # 讓 YouTube 自己判斷字幕格式（srt / vtt / sbv…）
+                media_body=MediaFileUpload(
+                    str(caption_path), mimetype="application/octet-stream"
+                ),
+            )
+            .execute()
+        )
+    except HttpError as exc:
+        raise UploadError(describe_http_error(exc)) from exc
+    return str(response.get("id", ""))

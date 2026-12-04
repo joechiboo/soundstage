@@ -5,6 +5,7 @@ CLI 只負責參數解析與錯誤呈現，實際邏輯都在 render / meta / up
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from typing import Annotated, Optional
@@ -16,11 +17,13 @@ from soundstage.meta import Privacy, VideoMeta, load_meta
 from soundstage.render import VisualStyle
 from soundstage.render import render as render_video
 from soundstage.upload import (
+    CAPTION_SCOPES,
     DEFAULT_CONFIG_DIR,
     clear_credentials,
     client_secret_path,
     get_credentials,
     token_path,
+    upload_captions,
     upload_video,
 )
 
@@ -177,10 +180,52 @@ def publish(
         raise _fail(exc) from exc
 
 
+def _video_id(value: str) -> str:
+    """接受影片 ID 或 YouTube 網址，回傳 11 碼的影片 ID。"""
+    match = re.search(r"(?:youtu\.be/|[?&]v=|/embed/|/shorts/)([\w-]{11})", value)
+    if match:
+        return match.group(1)
+    if re.fullmatch(r"[\w-]{11}", value):
+        return value
+    raise SoundstageError(f"看不出影片 ID：{value}（請給 11 碼的 ID 或 YouTube 網址）")
+
+
+@app.command()
+def captions(
+    video: Annotated[str, typer.Argument(help="影片 ID 或 YouTube 網址")],
+    files: Annotated[
+        list[Path],
+        typer.Argument(help="字幕檔或資料夾；語言代碼取自檔名，例如 ja.srt、zh-TW.srt"),
+    ],
+    config_dir: ConfigDirOpt = DEFAULT_CONFIG_DIR,
+    no_browser: NoBrowserOpt = False,
+) -> None:
+    """替已上傳的影片加字幕軌（每條耗 400 點配額）。"""
+    try:
+        video_id = _video_id(video)
+        done = upload_captions(
+            video_id,
+            files,
+            config_dir=config_dir,
+            open_browser=not no_browser,
+            on_notice=_notice,
+            on_uploaded=lambda language, file: typer.echo(f"  已上傳 {language}（{file.name}）"),
+        )
+        typer.secho(
+            f"字幕上傳完成，共 {len(done)} 條：https://youtu.be/{video_id}",
+            fg=typer.colors.GREEN,
+        )
+    except SoundstageError as exc:
+        raise _fail(exc) from exc
+
+
 @app.command()
 def auth(
     reset: Annotated[bool, typer.Option("--reset", help="刪除已快取的 token，下次重新授權")] = False,
     status: Annotated[bool, typer.Option("--status", help="只顯示目前的憑證狀態，不進行授權")] = False,
+    with_captions: Annotated[
+        bool, typer.Option("--captions", help="一併授權字幕上傳（captions 指令需要較大的權限範圍）")
+    ] = False,
     config_dir: ConfigDirOpt = DEFAULT_CONFIG_DIR,
     no_browser: NoBrowserOpt = False,
 ) -> None:
@@ -203,7 +248,12 @@ def auth(
             typer.echo(f"token 快取：  {token}（{'存在' if token.is_file() else '不存在'}）")
             return
 
-        get_credentials(config_dir, open_browser=not no_browser, on_notice=_notice)
+        get_credentials(
+            config_dir,
+            open_browser=not no_browser,
+            on_notice=_notice,
+            scopes=CAPTION_SCOPES if with_captions else None,
+        )
         typer.secho(
             f"授權完成，token 已存到 {token_path(config_dir)}", fg=typer.colors.GREEN
         )

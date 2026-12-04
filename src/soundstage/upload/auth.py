@@ -15,6 +15,10 @@ from soundstage.errors import UploadError
 # 只要求上傳權限；thumbnails().set 也在這個 scope 涵蓋範圍內。
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
+# 字幕軌（captions().insert）不在 youtube.upload 的涵蓋範圍內，需要這個較大的範圍。
+# 只有 captions 指令會要求它；只上傳影片的人不必多給權限。
+CAPTION_SCOPES = [*SCOPES, "https://www.googleapis.com/auth/youtube.force-ssl"]
+
 _MISSING_DEPS_HINT = (
     "缺少 YouTube 上傳所需的套件。請先安裝：\n"
     "  uv sync --extra upload"
@@ -71,7 +75,8 @@ def load_cached_credentials(config_dir: Path) -> Any | None:
 
     Credentials, _, _ = _import_google()
     try:
-        return Credentials.from_authorized_user_file(str(path), SCOPES)
+        # 不指定 scopes，保留快取檔裡實際取得的範圍，get_credentials 才比對得出夠不夠
+        return Credentials.from_authorized_user_file(str(path))
     except (ValueError, KeyError):
         # 壞掉的快取不該讓整個流程掛掉，重新授權即可
         return None
@@ -82,6 +87,7 @@ def _run_flow(
     *,
     open_browser: bool,
     on_notice: Callable[[str], None] | None = None,
+    scopes: list[str] | None = None,
 ) -> Any:
     """跑完整的 OAuth 授權流程，回傳新的 credentials。"""
     _, InstalledAppFlow, _ = _import_google()
@@ -99,7 +105,7 @@ def _run_flow(
         )
 
     try:
-        flow = InstalledAppFlow.from_client_secrets_file(str(secret), SCOPES)
+        flow = InstalledAppFlow.from_client_secrets_file(str(secret), scopes or SCOPES)
         return flow.run_local_server(port=0, open_browser=open_browser)
     except UploadError:
         raise
@@ -113,8 +119,14 @@ def get_credentials(
     open_browser: bool = True,
     force_reauth: bool = False,
     on_notice: Callable[[str], None] | None = None,
+    scopes: list[str] | None = None,
 ) -> Any:
-    """取得可用的 credentials：優先用快取，過期就 refresh，失效則重新授權。"""
+    """取得可用的 credentials：優先用快取，過期就 refresh，失效則重新授權。
+
+    scopes 是這次操作需要的權限範圍（預設只有上傳）。快取的 token 範圍不夠時
+    會重新授權，並把原本已有的範圍一併要回來，免得之後又要再授權一次。
+    """
+    needed = list(scopes or SCOPES)
     _, _, Request = _import_google()
 
     def notify(message: str) -> None:
@@ -122,6 +134,12 @@ def get_credentials(
             on_notice(message)
 
     credentials = None if force_reauth else load_cached_credentials(config_dir)
+
+    granted = getattr(credentials, "scopes", None)
+    if credentials is not None and granted is not None and not set(needed) <= set(granted):
+        notify("目前的授權不包含這項操作需要的權限，重新進行授權…")
+        needed = sorted(set(needed) | set(granted))
+        credentials = None
 
     if credentials is not None and credentials.valid:
         return credentials
@@ -141,7 +159,7 @@ def get_credentials(
 
     if credentials is None or not credentials.valid:
         credentials = _run_flow(
-            config_dir, open_browser=open_browser, on_notice=on_notice
+            config_dir, open_browser=open_browser, on_notice=on_notice, scopes=needed
         )
         save_credentials(credentials, config_dir)
 
